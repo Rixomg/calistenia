@@ -126,6 +126,19 @@ orientacion = ORIENTACIONES[st.selectbox(
     "¿Dónde queda el suelo en tu vídeo o foto?", list(ORIENTACIONES),
     help="Si grabaste con el móvil de lado y en la imagen el suelo no queda abajo, dime hacia qué lado queda y lo enderezo.")]
 
+MINIMO_LADO = 720    # por debajo de esto (lado corto, en píxeles) la nota pierde fiabilidad
+AVISO_ORIGINAL = ("**Sube el vídeo o la foto original de tu galería.** Los reenviados por WhatsApp, descargados "
+                  "de redes o grabados de pantalla pierden calidad, el esqueleto se coloca peor y la nota sale "
+                  "más baja de lo real.")
+
+
+def aviso_calidad(ancho, alto):
+    if min(ancho, alto) < MINIMO_LADO:
+        st.warning(f"Este archivo tiene poca calidad ({ancho} × {alto} píxeles), seguramente porque viene de "
+                   "WhatsApp, de una descarga o de una grabación de pantalla. **La nota puede salir bastante más "
+                   "baja de lo real.** Para una nota fiable, sube el original de tu galería.")
+
+
 tab_video, tab_foto = st.tabs([":material/movie: Vídeo", ":material/photo_camera: Foto"])
 
 # ---------------------------------------------------------------------
@@ -133,6 +146,7 @@ with tab_video:
     archivo = st.file_uploader("Sube un vídeo", key="video")      # sin filtro: en Android abre el selector de Archivos
     if not archivo:
         st.caption("Desde el móvil, si eliges el vídeo y no aparece, vuelve a elegirlo: a la segunda se queda.")
+        st.info(AVISO_ORIGINAL)
     if archivo and not archivo.name.lower().endswith((".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".3gp")):
         st.error("Eso no parece un vídeo. Sube un .mp4 o .mov.")
         archivo = None
@@ -140,6 +154,11 @@ with tab_video:
         with tempfile.NamedTemporaryFile(suffix=os.path.splitext(archivo.name)[1], delete=False) as tmp:
             tmp.write(archivo.read())
             ruta = tmp.name
+        cap = cv2.VideoCapture(ruta)
+        ancho, alto = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cap.release()
+        if ancho and alto:
+            aviso_calidad(ancho, alto)
         barra = st.progress(0.0, text="Analizando...")
         try:
             res = cal.analizar_video(ruta, progreso=lambda x: barra.progress(min(x, 1.0), text=f"Analizando... {x:.0%}"),
@@ -203,11 +222,14 @@ with tab_foto:
     archivo = st.file_uploader("Sube una foto", key="foto")
     if not archivo:
         st.caption("Desde el móvil, si eliges la foto y no aparece, vuelve a elegirla: a la segunda se queda.")
+        st.info(AVISO_ORIGINAL)
     if archivo and not archivo.name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
         st.error("Eso no parece una foto. Sube un .jpg o .png.")
         archivo = None
     if archivo:
         img = cv2.imdecode(np.frombuffer(archivo.read(), np.uint8), cv2.IMREAD_COLOR)
+        if img is not None:
+            aviso_calidad(img.shape[1], img.shape[0])
         with st.spinner("Analizando..."):
             r = cal.analizar_foto(img, orientacion=orientacion)
         if not r["ok"]:
