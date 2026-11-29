@@ -58,8 +58,9 @@ LEYENDA = """
 
 AYUDA = {
     "duracion": "Tiempo que aguantas quieto en la posición, sin contar la entrada y la salida.",
-    "forma": "Nota de 0 a 100: cómo de cerca estás de la posición ideal en cada criterio (espalda, codo, línea del cuerpo, "
-             "cabeza y, en planche, protracción), de media durante todo el hold.",
+    "forma": "Nota de 0 a 100, de media durante todo el hold. En full y straddle planche: espalda horizontal y línea "
+             "del cuerpo (ajustado a notas de un juez humano). En el resto: espalda, codo, línea del cuerpo, cabeza "
+             "y, en planche, protracción.",
     "progresion": "Solo en advanced tuck: por dónde vas dentro de la progresión según lo que abres la cadera. "
                   "0 % = recién salido del tuck, 100 % = a punto de pasar a straddle.",
 }

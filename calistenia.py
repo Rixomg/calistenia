@@ -24,7 +24,7 @@ from transformers import AutoImageProcessor, AutoModel
 # PARÁMETROS
 # =====================================================================
 # --- Clasificación ---
-PESO_IMG = 0.5            # peso del modelo de imagen al combinar con la pose (0 = solo pose)
+PESO_IMG = 0.5            # peso base del modelo de imagen frente a la pose (0 = solo pose); luego se ajusta por la certeza de cada uno
 UMBRAL_CONF = 0.22        # por debajo de esta probabilidad, "no estoy seguro de qué skill es"
 
 # --- Vídeo ---
@@ -48,6 +48,13 @@ TOL_CODO90, PESO_CODO90 = 3, 3      # codo a 90° (90 hold)
 TOL_CABEZA, PESO_CABEZA = 20, 1     # cabeza alineada: mucho margen y poco peso
 TOL_RODILLA, PESO_RODILLA = 10, 3   # rodilla estirada (straddle, full, 90 hold, lean)
 MAX_EXTRA = 25            # a partir de tolerancia + esto, ese criterio vale 0
+# Full y straddle planche: ajustado a las notas puestas a mano (44 full planche, 29/11/2026).
+# Solo espalda y línea se parecían a esas notas; rodilla, codo, cabeza y protracción eran casi ruido
+# (el detector coloca mal la rodilla con pantalones anchos). Con dos criterios de igual peso, cada uno
+# resta 50/MAXEXTRA puntos por grado: espalda ≈ 1,4 pts/°, línea ≈ 0,9 pts/° a partir de 8°.
+TOL_HORIZ_PL, MAXEXTRA_HORIZ_PL = 0, 35
+TOL_LINEA_PL, MAXEXTRA_LINEA_PL = 8, 55
+SKILLS_AJUSTADAS = ("full_planche", "straddle_planche")
 DECIMALES = 1
 PROG_0, PROG_100 = 90, 150          # progresión adv tuck: ángulo de cadera al 0 % y al 100 %
 PESO_PROT = 2             # peso de la protracción en la nota de forma (planches)
@@ -292,8 +299,22 @@ def prob_imagen(img_bgr):
     return (p / 2)[0].cpu().numpy()[orden_img]
 
 
+def certeza(p):
+    """0 = reparte la probabilidad por igual entre todas las clases, 1 = la pone toda en una (1 - entropía normalizada)."""
+    p = np.clip(np.asarray(p, dtype=float), 1e-9, 1)
+    return float(1 - -(p * np.log(p)).sum() / np.log(len(p)))
+
+
 def combinar(p_pose, p_img):
-    return p_pose if p_img is None else PESO_IMG * p_img + (1 - PESO_IMG) * p_pose
+    """Mezcla los dos modelos dando más peso al que está más seguro en ESTE caso (peso ∝ certeza²).
+    Con fotos o vídeos muy distintos a los de entrenamiento, el modelo de imagen reparte la probabilidad casi por igual
+    y con la media fija 50/50 hundía la confianza de la pose aunque esta acertara."""
+    if p_img is None:
+        return p_pose
+    w_img, w_pose = PESO_IMG * certeza(p_img) ** 2, (1 - PESO_IMG) * certeza(p_pose) ** 2
+    if w_img + w_pose == 0:
+        return PESO_IMG * p_img + (1 - PESO_IMG) * p_pose
+    return (w_img * p_img + w_pose * p_pose) / (w_img + w_pose)
 
 
 # =====================================================================
@@ -317,16 +338,20 @@ def desviacion_linea(pt, nombres):
     return max(180 - angulo(pt[a], pt[b], pt[c]) for a, b, c in zip(nombres, nombres[1:], nombres[2:]))
 
 
-# Cada criterio: (tipo, puntos, tolerancia, peso, nombre)
-HORIZ = ("horizontal", ["hombro", "cadera"], TOL_HORIZ, PESO_HORIZ, "espalda no horizontal")
-LINEA = ("linea", ["hombro", "cadera", "tobillo"], TOL_LINEA, PESO_LINEA, "línea hombro-cadera-pies rota")
-CODO = ("codo", ["hombro", "codo", "muneca"], TOL_CODO, PESO_CODO, "codo doblado")
-CODO90 = ("codo90", ["hombro", "codo", "muneca"], TOL_CODO90, PESO_CODO90, "codo no a 90°")
-CABEZA_ = ("linea", ["cabeza", "hombro", "cadera"], TOL_CABEZA, PESO_CABEZA, "cabeza fuera de línea")
-RODILLA = ("linea", ["cadera", "rodilla", "tobillo"], TOL_RODILLA, PESO_RODILLA, "rodilla doblada")
+# Cada criterio: (tipo, puntos, tolerancia, peso, nombre, grados de más hasta valer 0)
+HORIZ = ("horizontal", ["hombro", "cadera"], TOL_HORIZ, PESO_HORIZ, "espalda no horizontal", MAX_EXTRA)
+LINEA = ("linea", ["hombro", "cadera", "tobillo"], TOL_LINEA, PESO_LINEA, "línea hombro-cadera-pies rota", MAX_EXTRA)
+CODO = ("codo", ["hombro", "codo", "muneca"], TOL_CODO, PESO_CODO, "codo doblado", MAX_EXTRA)
+CODO90 = ("codo90", ["hombro", "codo", "muneca"], TOL_CODO90, PESO_CODO90, "codo no a 90°", MAX_EXTRA)
+CABEZA_ = ("linea", ["cabeza", "hombro", "cadera"], TOL_CABEZA, PESO_CABEZA, "cabeza fuera de línea", MAX_EXTRA)
+RODILLA = ("linea", ["cadera", "rodilla", "tobillo"], TOL_RODILLA, PESO_RODILLA, "rodilla doblada", MAX_EXTRA)
+HORIZ_PL = HORIZ[:2] + (TOL_HORIZ_PL, 1, HORIZ[4], MAXEXTRA_HORIZ_PL)
+LINEA_PL = LINEA[:2] + (TOL_LINEA_PL, 1, LINEA[4], MAXEXTRA_LINEA_PL)
 
 
 def criterios(skill):
+    if skill in SKILLS_AJUSTADAS:
+        return [HORIZ_PL, LINEA_PL]
     if skill == "hold_90":
         return [CODO90, HORIZ, LINEA, RODILLA, CABEZA_]
     if skill.startswith("planche_lean"):
@@ -348,7 +373,7 @@ def desviaciones(skill, p, s):
     """Grados de desviación de cada criterio, y si la cadera está por encima de los hombros."""
     pt = puntos_forma(p, s)
     out = {}
-    for tipo, puntos, _, _, nombre in criterios(skill):
+    for tipo, puntos, _, _, nombre, _ in criterios(skill):
         if tipo == "horizontal":
             dx, dy = pt["cadera"] - pt["hombro"]
             out[nombre] = np.degrees(np.arctan2(abs(dy), abs(dx)))
@@ -364,8 +389,8 @@ def evaluar_forma(skill, p, s):
     """Nota 0-100, criterios que fallan y progresión (solo adv tuck)."""
     desv, cadera_alta = desviaciones(skill, p, s)
     total, pesos, fallos = 0, 0, {}
-    for _, _, tol, peso, nombre in criterios(skill):
-        nota = max(0, 1 - max(0, desv[nombre] - tol) / MAX_EXTRA)
+    for _, _, tol, peso, nombre, extra in criterios(skill):
+        nota = max(0, 1 - max(0, desv[nombre] - tol) / extra)
         total += peso * nota
         pesos += peso
         if nota < 1:
@@ -387,7 +412,7 @@ def dibujar_forma(img, pt, skill):
     grosor = max(2, img.shape[1] // 250)
     P = lambda k: tuple(int(v) for v in pt[k])
     orden = sorted(criterios(skill), key=lambda c: c[0] == "horizontal")   # la espalda (verde), encima
-    for tipo, puntos, _, _, _ in orden:
+    for tipo, puntos, *_ in orden:
         color = COLORES[tipo]
         for a, b in zip(puntos, puntos[1:]):
             cv2.line(img, P(a), P(b), color, grosor)
@@ -451,6 +476,8 @@ def etiqueta_protraccion(prot):
 
 
 def forma_con_protraccion(skill, forma, prot):
+    if skill in SKILLS_AJUSTADAS:      # en las notas a mano la protracción no influía: se muestra, no puntúa
+        return forma
     pesos = sum(c[3] for c in criterios(skill))
     return round((forma * pesos + prot * PESO_PROT) / (pesos + PESO_PROT), DECIMALES)
 
