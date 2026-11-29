@@ -558,7 +558,10 @@ def caja_de_puntos(p, s, forma_img):
 
 
 def detectar_seguido(fr, giro, caja):
-    # Sin caja: busca a la persona (lento). Con caja: solo pone el esqueleto (rápido)
+    # Sin caja: busca a la persona (lento). Con caja: reutiliza la caja del detector (rápido).
+    # Se reutiliza la caja TAL CUAL la dio el detector, igual que en las fotos. Antes se rehacía con los
+    # puntos del fotograma anterior: si los pies salían con poca confianza, la caja los cortaba, las piernas
+    # salían peor, la caja siguiente las cortaba más... y la misma postura sacaba otra nota que en foto.
     H, W = fr.shape[:2]
     rot = girar(fr, giro)
     if caja is None:
@@ -569,8 +572,8 @@ def detectar_seguido(fr, giro, caja):
     kps, scores = body.pose_model(rot, bboxes=[caja])
     p, s = kps[0], scores[0]
     if s[5:17].mean() < 0.4:
-        return desgirar(p, giro, H, W), s, None
-    return desgirar(p, giro, H, W), s, caja_de_puntos(p, s, rot.shape)
+        return desgirar(p, giro, H, W), s, None          # se ha perdido: en el siguiente se vuelve a buscar
+    return desgirar(p, giro, H, W), s, caja
 
 
 def _holds(datos):
