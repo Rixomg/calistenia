@@ -86,6 +86,20 @@ st.html("""<style>
     linear-gradient(rgba(246,243,239,0.72), rgba(246,243,239,0.82)),
     url("app/static/fondo.jpg") center / cover no-repeat fixed;
 }
+/* En pantallas anchas la foto (vertical y pequeña) se ampliaría demasiado: se muestra nítida en el centro
+   a toda la altura y los lados se rellenan con la misma foto muy difuminada. */
+@media (min-aspect-ratio: 1/1) {
+  .stApp { background: #F6F3EF; }
+  .stApp::before, .stApp::after { content: ""; position: fixed; pointer-events: none; z-index: 0; }
+  .stApp::before { inset: -60px; background: url("app/static/fondo.jpg") center / cover; filter: blur(28px); }
+  .stApp::after {
+    inset: 0;
+    background:
+      linear-gradient(rgba(246,243,239,0.72), rgba(246,243,239,0.82)),
+      url("app/static/fondo.jpg") center / auto 100% no-repeat;
+  }
+  [data-testid="stAppViewContainer"] { position: relative; z-index: 1; background: transparent; }
+}
 [data-testid="stHeader"] { background: transparent; }
 </style>""")
 
