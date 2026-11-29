@@ -10,7 +10,7 @@ import streamlit as st
 
 import calistenia as cal
 
-st.set_page_config(page_title="CalistenIA", page_icon="🤸", layout="wide")
+st.set_page_config(page_title="CalistenIA", page_icon=":material/fitness_center:", layout="wide")
 
 NOMBRES = {"tuck": "Tuck", "adv_tuck": "Advanced tuck", "straddle": "Straddle", "full": "Full",
            "planche": "planche", "fl": "front lever"}
@@ -51,9 +51,9 @@ NOMBRE_CRITERIO = {
 
 LEYENDA = """
 **Cómo leer el dibujo** (cada número es un ángulo en grados):
-- 🟢 **Verde, espalda** (hombro → cadera): debe ir **horizontal**. El número es su inclinación: **0° = perfecta**.
-- 🟠 **Naranja, brazo** (hombro → codo → muñeca): el número es el ángulo del codo. **180° = brazo bloqueado** (en el 90 hold, 90°).
-- 🔵 **Azul, líneas del cuerpo** (cabeza → hombro → cadera y hombro → cadera → pies): el número es el ángulo en cada articulación. **180° = todo en línea recta**.
+- :green[**Verde, espalda**] (hombro → cadera): debe ir **horizontal**. El número es su inclinación: **0° = perfecta**.
+- :orange[**Naranja, brazo**] (hombro → codo → muñeca): el número es el ángulo del codo. **180° = brazo bloqueado** (en el 90 hold, 90°).
+- :blue[**Azul, líneas del cuerpo**] (cabeza → hombro → cadera y hombro → cadera → pies): el número es el ángulo en cada articulación. **180° = todo en línea recta**.
 """
 
 AYUDA = {
@@ -78,14 +78,26 @@ def mostrar_consejos(lista):
 
 
 # ---------------------------------------------------------------------
-st.title("🤸 CalistenIA  ·  beta")
+# Fondo: la foto de las anillas tapada con un velo claro casi opaco, para que no le quite protagonismo al contenido
+# (colores y fuentes están en .streamlit/config.toml)
+st.html("""<style>
+.stApp {
+  background:
+    linear-gradient(rgba(246,243,239,0.72), rgba(246,243,239,0.82)),
+    url("app/static/fondo.jpg") center / cover no-repeat fixed;
+}
+[data-testid="stHeader"] { background: transparent; }
+</style>""")
+
+st.title("CalistenIA")
+st.badge("Beta", color="red")
 st.caption("Sube un vídeo o una foto de tu **planche**, **front lever** o **90 hold**: te digo qué progresión es, "
            "cuánto aguantas y cómo de limpia es tu forma.")
 
 with st.spinner("Cargando modelos (la primera vez tarda un poco)..."):
     iniciar()
 
-with st.expander("📏 Cómo grabarte para que funcione bien"):
+with st.expander("Cómo grabarte para que funcione bien", icon=":material/videocam:"):
     st.markdown(
         "- **De lado**, con la cámara a la altura de la cadera.\n"
         "- **Cuerpo entero** dentro del encuadre, sin cortar manos ni pies.\n"
@@ -99,13 +111,13 @@ orientacion = ORIENTACIONES[st.selectbox(
     "¿Dónde queda el suelo en tu vídeo o foto?", list(ORIENTACIONES),
     help="Si grabaste con el móvil de lado y en la imagen el suelo no queda abajo, dime hacia qué lado queda y lo enderezo.")]
 
-tab_video, tab_foto = st.tabs(["🎥 Vídeo", "📷 Foto"])
+tab_video, tab_foto = st.tabs([":material/movie: Vídeo", ":material/photo_camera: Foto"])
 
 # ---------------------------------------------------------------------
 with tab_video:
     archivo = st.file_uploader("Sube un vídeo", key="video")      # sin filtro: en Android abre el selector de Archivos
     if not archivo:
-        st.caption("📱 Desde el móvil, si eliges el vídeo y no aparece, vuelve a elegirlo: a la segunda se queda.")
+        st.caption("Desde el móvil, si eliges el vídeo y no aparece, vuelve a elegirlo: a la segunda se queda.")
     if archivo and not archivo.name.lower().endswith((".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".3gp")):
         st.error("Eso no parece un vídeo. Sube un .mp4 o .mov.")
         archivo = None
@@ -167,7 +179,7 @@ with tab_video:
                     tabla = pd.DataFrame(r["desviaciones"], index=["Media", "Mejor momento", "Peor momento"]).T.round(1)
                     tabla.index = [NOMBRE_CRITERIO.get(c, c) for c in tabla.index]
                     st.dataframe(tabla, width="stretch")
-                with st.expander("📐 Cómo leer el dibujo"):
+                with st.expander("Cómo leer el dibujo", icon=":material/straighten:"):
                     st.markdown(LEYENDA)
                 mostrar_consejos(r["consejos"])
 
@@ -175,7 +187,7 @@ with tab_video:
 with tab_foto:
     archivo = st.file_uploader("Sube una foto", key="foto")
     if not archivo:
-        st.caption("📱 Desde el móvil, si eliges la foto y no aparece, vuelve a elegirla: a la segunda se queda.")
+        st.caption("Desde el móvil, si eliges la foto y no aparece, vuelve a elegirla: a la segunda se queda.")
     if archivo and not archivo.name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
         st.error("Eso no parece una foto. Sube un .jpg o .png.")
         archivo = None
@@ -198,7 +210,7 @@ with tab_foto:
                     if r["protraccion"] is not None:
                         st.metric("Protracción", r["protraccion"], help="Si la parte alta de la espalda está redondeada (escápulas separadas).")
                     mostrar_consejos(r["consejos"])
-                    with st.expander("📐 Cómo leer el dibujo"):
+                    with st.expander("Cómo leer el dibujo", icon=":material/straighten:"):
                         st.markdown(LEYENDA)
 
 # ---------------------------------------------------------------------

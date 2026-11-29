@@ -1,4 +1,4 @@
-name: Mantener la app despierta
+name: Mantener las apps despiertas
 
 on:
   schedule:
@@ -18,14 +18,18 @@ jobs:
           python - <<'EOF'
           import re
           from playwright.sync_api import sync_playwright
+          APPS = ["https://calisten-ia.streamlit.app",       # CalistenIA
+                  "https://minimundialf1.streamlit.app"]     # simulador F1 del TFM
           with sync_playwright() as p:
-              pagina = p.chromium.launch().new_page()
-              pagina.goto("https://calisten-ia.streamlit.app", timeout=120_000)
-              boton = pagina.get_by_role("button", name=re.compile("get this app back up"))
-              try:
-                  boton.click(timeout=20_000)
-                  print("Estaba dormida: la despierto")
-              except Exception:
-                  print("Ya estaba despierta")
-              pagina.wait_for_timeout(90_000)   # se queda 90 s para que cuente como visita
+              navegador = p.chromium.launch()
+              for url in APPS:
+                  pagina = navegador.new_page()
+                  pagina.goto(url, timeout=120_000)
+                  boton = pagina.get_by_role("button", name=re.compile("get this app back up"))
+                  try:
+                      boton.click(timeout=20_000)
+                      print(url, "-> estaba dormida: la despierto")
+                  except Exception:
+                      print(url, "-> ya estaba despierta")
+                  pagina.wait_for_timeout(90_000)   # se queda 90 s para que cuente como visita
           EOF

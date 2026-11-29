@@ -2,3 +2,25 @@
 enableXsrfProtection = false
 enableCORS = false
 maxUploadSize = 200
+enableStaticServing = true      # sirve la carpeta static/ (la foto de fondo)
+
+# Tema claro sobre la foto de las anillas muy aclarada; el acento es el rojo de las anillas.
+[theme]
+base = "light"
+primaryColor = "#C8262B"
+backgroundColor = "#F6F3EF"
+secondaryBackgroundColor = "#ECE7E1"
+textColor = "#1C1F24"
+borderColor = "#D9D2C9"
+showWidgetBorder = true
+baseRadius = "10px"
+font = "Saira:https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&display=swap"
+headingFont = "'Chakra Petch':https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap"
+headingFontWeights = [700, 600, 600, 600, 500, 500]
+baseFontSize = 15
+linkUnderline = false
+greenColor = "#1F9D5C"
+orangeColor = "#E07B00"
+blueColor = "#2F6FD6"
+redColor = "#C8262B"
+chartCategoricalColors = ["#C8262B", "#2F6FD6", "#1F9D5C", "#E07B00"]
