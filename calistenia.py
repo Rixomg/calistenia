@@ -9,6 +9,7 @@ Uso:
 
 Todo lo que se ajusta está en el bloque PARÁMETROS.
 """
+import ctypes
 import gc
 import os
 import cv2
@@ -510,6 +511,7 @@ def top3(probs):
 # =====================================================================
 def analizar_foto(img_bgr, orientacion=None):
     """orientacion: None = automática; "0", "cw" o "ccw" para forzarla."""
+    img_bgr = reducir(img_bgr)
     p, s = persona_principal(img_bgr)
     if p is None:
         return dict(ok=False, mensaje="No encuentro a nadie en la foto.")
@@ -534,16 +536,41 @@ def analizar_foto(img_bgr, orientacion=None):
         res.update(forma=forma, progresion=prog, protraccion=etiqueta_protraccion(prot), fallos=fallos,
                    consejos=consejos(claros, cadera_alta, prot),
                    imagen=cv2.cvtColor(dibujar_forma(img_bgr, puntos_forma(p, s), skill), cv2.COLOR_BGR2RGB))
+    liberar_memoria()
     return res
 
 
 # =====================================================================
 # VÍDEO
 # =====================================================================
+MAX_LADO = 1280           # las fotos y fotogramas más grandes se reducen a esto (un 4K ocupa 6 veces más memoria
+                          # y no aporta nada: los modelos trabajan a 640 px o menos)
+
+
+def reducir(img):
+    if img is None:
+        return None
+    lado = max(img.shape[:2])
+    if lado <= MAX_LADO:
+        return img
+    f = MAX_LADO / lado
+    return cv2.resize(img, (round(img.shape[1] * f), round(img.shape[0] * f)), interpolation=cv2.INTER_AREA)
+
+
+def liberar_memoria():
+    """Python no devuelve al sistema la memoria que suelta; sin esto, cada vídeo deja la app un poco más
+    gorda hasta que Streamlit la tumba por pasarse del límite."""
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
 def leer_fotograma(cap, idx):
     cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
     ok, fr = cap.read()
-    return fr if ok else None
+    return reducir(fr) if ok else None
 
 
 def caja_de_puntos(p, s, forma_img):
@@ -710,6 +737,6 @@ def analizar_video(ruta, progreso=None, orientacion=None):
             progreso(0.8 + 0.2 * (k + 1) / len(holds))
 
     cap.release()
-    gc.collect()                                  # libera memoria después de cada vídeo
+    liberar_memoria()                             # libera memoria después de cada vídeo
     return dict(ok=True, holds=resultado, giro=giro, enderezado=escena != "0",
                 segundos=idxs[-1] / fps, recortado=fotogramas > total)
